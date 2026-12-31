@@ -9,7 +9,7 @@ import {
  signInWithEmailAndPassword,
  signOut
 } from 'firebase/auth';
-import {doc, getDoc, setDoc} from 'firebase/firestore';
+import {doc, onSnapshot, setDoc} from 'firebase/firestore';
 import {auth, db, firebaseReady} from './firebase';
 import {createRoot} from 'react-dom/client';
 import {
@@ -208,66 +208,95 @@ function PlannerApp({uid, email}) {
 
  
  // TẢI DỮ LIỆU TỪ FIREBASE
- useEffect(() => {
-  let alive = true;
 
-  async function loadData() {
-   try {
-    const ref = doc(db, 'users', uid, 'trips', 'main');
-    const snap = await getDoc(ref);
 
-    if (!alive) return;
+// TẢI VÀ ĐỒNG BỘ DỮ LIỆU FIREBASE REALTIME
+useEffect(() => {
+  const ref = doc(db, 'sharedTrips', 'dalat-main');
+  let creating = false;
 
-    if (snap.exists()) {
-     setData(snap.data().payload || initial);
-    } else {
-     // Tài khoản mới: tạo dữ liệu trống, không lấy dữ liệu mẫu cũ.
-     await setDoc(ref, {
-      payload: initial,
-      updatedAt: Date.now()
-     });
-     setData(initial);
+  const unsubscribe = onSnapshot(
+    ref,
+    async (snap) => {
+      try {
+        if (snap.exists()) {
+          setData(snap.data().payload || initial);
+          setCloudState('Đã đồng bộ real-time');
+          setCloudLoaded(true);
+        } else if (!creating) {
+          // Chưa có chuyến đi chung: tạo dữ liệu trống
+          creating = true;
+
+          await setDoc(ref, {
+            payload: initial,
+            updatedAt: Date.now()
+          });
+
+          setData(initial);
+          setCloudState('Đã tạo chuyến đi chung');
+          setCloudLoaded(true);
+        }
+      } catch (e) {
+        setCloudState('Lỗi đồng bộ: ' + e.message);
+      }
+    },
+    (error) => {
+      setCloudState('Lỗi Firebase: ' + error.message);
+      setCloudLoaded(false);
     }
+  );
 
-    setCloudState('Đã đồng bộ Firebase');
-   } catch (e) {
-    setCloudState('Lỗi đồng bộ: ' + e.message);
-   } finally {
-    if (alive) setCloudLoaded(true);
-   }
-  }
-
-  loadData();
-
-  return () => {
-   alive = false;
-  };
- }, [uid]);
+  return () => unsubscribe();
+}, []);
 
  // TỰ ĐỘNG LƯU LÊN FIREBASE
- useEffect(() => {
+//  useEffect(() => {
+//   if (!uid || !cloudLoaded) return;
+
+//   setCloudState('Đang lưu…');
+
+//   const t = setTimeout(async () => {
+//    try {
+//     await setDoc(
+//      doc(db, 'users', uid, 'trips', 'main'),
+//      {
+//       payload: data,
+//       updatedAt: Date.now()
+//      }
+//     );
+
+//     setCloudState('Đã đồng bộ Firebase');
+//    } catch (e) {
+//     setCloudState('Lỗi đồng bộ: ' + e.message);
+//    }
+//   }, 900);
+
+//   return () => clearTimeout(t);
+//  }, [data, uid, cloudLoaded]);
+
+useEffect(() => {
   if (!uid || !cloudLoaded) return;
 
   setCloudState('Đang lưu…');
 
   const t = setTimeout(async () => {
-   try {
-    await setDoc(
-     doc(db, 'users', uid, 'trips', 'main'),
-     {
-      payload: data,
-      updatedAt: Date.now()
-     }
-    );
+    try {
+      await setDoc(
+        doc(db, 'sharedTrips', 'dalat-main'),
+        {
+          payload: data,
+          updatedAt: Date.now()
+        }
+      );
 
-    setCloudState('Đã đồng bộ Firebase');
-   } catch (e) {
-    setCloudState('Lỗi đồng bộ: ' + e.message);
-   }
+      setCloudState('Đã đồng bộ real-time');
+    } catch (e) {
+      setCloudState('Lỗi đồng bộ: ' + e.message);
+    }
   }, 900);
 
   return () => clearTimeout(t);
- }, [data, uid, cloudLoaded]);
+}, [data, uid, cloudLoaded]);
 
  const notify = message => {
   setToast(message);
