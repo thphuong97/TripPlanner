@@ -26,11 +26,49 @@ const read=()=>{try{return JSON.parse(localStorage.getItem('dalat-trip-data'))||
 const money=n=>new Intl.NumberFormat('vi-VN').format(Number(n)||0)+' ₫';
 const dateText=s=>new Date(s+'T12:00:00').toLocaleDateString('vi-VN',{weekday:'long',day:'2-digit',month:'2-digit',year:'numeric'});
 function App(){
- const [user,setUser]=useState(null); const [authReady,setAuthReady]=useState(!firebaseReady);
- useEffect(()=>{ if(!firebaseReady) return; return onAuthStateChanged(auth,u=>{setUser(u);setAuthReady(true)}) },[]);
- if(!authReady) return <div className="auth-screen"><div className="auth-card">Đang kết nối tài khoản…</div></div>;
- if(firebaseReady && !user) return <AuthScreen/>;
- return <PlannerApp uid={user?.uid||null} email={user?.email||''}/>;
+ const [user,setUser]=useState(null);
+ const [authReady,setAuthReady]=useState(false);
+
+ useEffect(()=>{
+  if(!firebaseReady){
+   setAuthReady(true);
+   return;
+  }
+
+  return onAuthStateChanged(auth,u=>{
+   setUser(u);
+   setAuthReady(true);
+  });
+ },[]);
+
+ if(!firebaseReady){
+  return (
+   <div className="auth-screen">
+    <div className="auth-card">
+     <div className="brand-mark auth-mark">DL</div>
+     <h1>Da Lat Trip Planner</h1>
+     <p>Chưa kết nối được cấu hình Firebase.</p>
+     <div className="auth-error">
+      Vui lòng kiểm tra 6 biến môi trường Firebase trên Vercel.
+     </div>
+    </div>
+   </div>
+  );
+ }
+
+ if(!authReady){
+  return (
+   <div className="auth-screen">
+    <div className="auth-card">Đang kết nối tài khoản…</div>
+   </div>
+  );
+ }
+
+ if(!user){
+  return <AuthScreen/>;
+ }
+
+ return <PlannerApp uid={user.uid} email={user.email||''}/>;
 }
 
 function AuthScreen(){
